@@ -8,7 +8,7 @@ export async function processLeadAssignment(payload: { tenantId: string, leadId:
     // Find agents
     const agents = await tx.query<any>('tenant_members', {
       select: 'user_id',
-      filters: { tenant_id: payload.tenantId, role: 'agent' }
+      filters: { agency_id: payload.tenantId, role: 'agent' }
     });
     
     if (agents.length === 0) {

@@ -6,7 +6,7 @@ export class UsageService {
   static async getUsage(tenantId: string, metric: string, periodStart: Date) {
     const usages = await kernel.query<any>('tenant_usage', {
       filters: { 
-        tenant_id: tenantId, 
+        agency_id: tenantId, 
         metric,
         billing_period_start: periodStart.toISOString()
       },
