@@ -3,8 +3,6 @@ import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 
-type SupabaseCookieStore = Parameters<typeof createServerClient>[2]['cookies'];
-
 export type KernelIdentity = {
   userId: string;
   tenantId: string;
@@ -43,9 +41,10 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 
 const kernelCore: IKernel = {
   identity: async (): Promise<KernelIdentity> => {
-    // 2. Await and cast the cookies to our extracted type
-    const cookieStore = (await cookies()) as unknown as SupabaseCookieStore;
+    // 1. Await cookies() for Next.js 15+ compatibility
+    const cookieStore = await cookies();
 
+    // 2. Initialize SSR Client with safe TS bypass for the 'set' method
     const authClient = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -54,12 +53,13 @@ const kernelCore: IKernel = {
           getAll() {
             return cookieStore.getAll();
           },
-          setAll(cookiesToSet: { name: string; value: string; options: any }[]) {
+          setAll(cookiesToSet) {
             try {
-              cookiesToSet.forEach(({ name, value, options }) =>
-                // Strict Next.js 15+ setter logic
-                cookieStore.set(name, value, options)
-              );
+              cookiesToSet.forEach(({ name, value, options }) => {
+                // Bypass strict TS2339 ReadonlyRequestCookies error. 
+                // This will fail safely at runtime in a Server Component.
+                (cookieStore as any).set(name, value, options);
+              });
             } catch (_) {
               // Middleware handles the actual cookie setting; ignored in RSC
             }
