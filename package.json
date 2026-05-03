@@ -8,7 +8,8 @@
     "start": "next start -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "tree": "npx tree-node-cli -L 4 -I \"node_modules|.git|.next|dist\""
+    "tree": "npx tree-node-cli -L 4 -I \"node_modules|.git|.next|dist\"",
+    "pack-code": "npx repomix --include \"src/**/*, middleware.ts\""
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
