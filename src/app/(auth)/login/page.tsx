@@ -7,8 +7,8 @@ import { motion } from 'framer-motion';
 import { Building2, Lock, Mail, Loader2, AlertCircle } from 'lucide-react';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('ceo2@asas.dz');
-  const [password, setPassword] = useState('Admin@2025!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
