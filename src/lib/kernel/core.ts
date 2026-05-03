@@ -1,5 +1,9 @@
 import { enforceExecution } from '../enforcement/core';
 import { createClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
+
+type SupabaseCookieStore = Parameters<typeof createServerClient>[2]['cookies'];
 
 export type KernelIdentity = {
   userId: string;
@@ -30,6 +34,7 @@ export interface IKernel {
   ): Promise<T>;
 }
 
+// Global service role client for actual DB operations (God Mode)
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const supabase = createClient(supabaseUrl, supabaseKey, {
@@ -38,14 +43,58 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 
 const kernelCore: IKernel = {
   identity: async (): Promise<KernelIdentity> => {
+    // 2. Await and cast the cookies to our extracted type
+    const cookieStore = (await cookies()) as unknown as SupabaseCookieStore;
+
+    const authClient = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet: { name: string; value: string; options: any }[]) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                // Strict Next.js 15+ setter logic
+                cookieStore.set(name, value, options)
+              );
+            } catch (_) {
+              // Middleware handles the actual cookie setting; ignored in RSC
+            }
+          },
+        },
+      }
+    );
+
+    // 3. Continue with User & Profile retrieval
+    const { data: { user }, error: authError } = await authClient.auth.getUser();
+    
+    if (authError || !user) {
+      throw new Error('Kernel Identity Error: Unauthenticated request');
+    }
+
+    // Use the God-mode client to fetch the user profile
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('agency_id, role')
+      .eq('id', user.id)
+      .single();
+
+    if (profileError || !profile) {
+      throw new Error('Kernel Identity Error: Profile not found');
+    }
+
     return {
-      userId: 'system',
-      tenantId: 'default-tenant',
-      role: 'owner',
-      sessionId: 'system',
+      userId: user.id,
+      tenantId: profile.agency_id || 'unassigned',
+      role: profile.role as 'owner' | 'manager' | 'agent' | 'accountant',
+      sessionId: 'session-dynamic',
       deviceId: 'server'
     };
   },
+
   query: async <T>(tableName: string, options?: QueryOptions): Promise<T[]> => {
     let q = supabase.from(tableName).select(options?.select || '*');
     if (options?.filters) {
@@ -63,6 +112,7 @@ const kernelCore: IKernel = {
     if (error) throw new Error(`Query failed on ${tableName}: ${error.message}`);
     return data as T[];
   },
+
   mutate: async <T>(
     tableName: string, 
     action: 'INSERT' | 'UPDATE' | 'DELETE', 
@@ -91,10 +141,10 @@ const kernelCore: IKernel = {
     if (result?.error) throw new Error(`Mutation ${action} failed on ${tableName}: ${result.error.message}`);
     return result?.data as T;
   },
+
   transaction: async <T>(
     callback: (txKernel: Omit<IKernel, 'transaction'>) => Promise<T>
   ): Promise<T> => {
-    // Supabase JS doesn't have true transactions over REST, so we run sequentially.
     return callback(kernelCore);
   }
 };
