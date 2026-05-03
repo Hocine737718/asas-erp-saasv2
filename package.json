@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "Real Estate Operating System SaaS",
   "scripts": {
-    "dev": "next dev --turbo -p 3000",
+    "dev:turbo": "next dev --turbo -p 3000",
+    "dev": "next dev -H localhost -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
